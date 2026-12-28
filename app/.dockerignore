@@ -1,0 +1,7 @@
+# Keep tests and local clutter out of the build
+__pycache__
+.pytest_cache
+.coverage
+coverage.xml
+.venv
+test_*.py

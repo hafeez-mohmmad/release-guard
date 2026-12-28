@@ -1,0 +1,5 @@
+# Test tools, on top of the app libraries
+-r requirements.txt
+httpx2==2.18.2
+pytest==9.2.0
+pytest-cov==7.1.0

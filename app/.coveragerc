@@ -1,0 +1,7 @@
+# Measure the app code only, not the tests
+[run]
+source = .
+omit = test_*.py
+
+[report]
+show_missing = true
