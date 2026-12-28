@@ -1,0 +1,65 @@
+# Staging: one copy of the app, to try a release before production
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: staging
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: release-guard
+  namespace: staging
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: release-guard
+  template:
+    metadata:
+      labels:
+        app: release-guard
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: __IMAGE__            # Jenkins fills this in
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: APP_ENV
+              value: staging
+            - name: APP_VERSION
+              value: "__VERSION__"    # Jenkins fills this in
+          readinessProbe:             # receive traffic only when ready
+            httpGet: {path: /health, port: http}
+          livenessProbe:              # restart if it stops answering
+            httpGet: {path: /health, port: http}
+            initialDelaySeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 250m, memory: 192Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: release-guard
+  namespace: staging
+spec:
+  selector:
+    app: release-guard
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

@@ -1,0 +1,45 @@
+# Sends about 5 requests a second to production, so the canary checks have data
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: traffic
+  namespace: production
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: traffic
+  template:
+    metadata:
+      labels:
+        app: traffic          # not "release-guard", so it gets no traffic itself
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: traffic
+          image: python:3.13-slim
+          command: ["python", "-c"]
+          args:
+            - |
+              import time, urllib.request
+              while True:
+                  try:
+                      # a new connection each time, so requests spread across pods
+                      urllib.request.urlopen("http://release-guard/", timeout=2).read()
+                  except Exception:
+                      pass  # failures are expected in the rollback demo
+                  time.sleep(0.2)
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]

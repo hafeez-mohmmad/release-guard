@@ -1,0 +1,138 @@
+# Production: canary rollout with automatic rollback
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: production
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: release-guard
+  namespace: production
+spec:
+  selector:
+    app: release-guard
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: release-guard
+  namespace: production
+spec:
+  replicas: 4
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: release-guard
+  strategy:
+    canary:
+      steps:                  # 25% = 1 of 4 pods, 50% = 2, 100% = 4
+        - setWeight: 25
+        - pause: {duration: 3m}
+        - setWeight: 50
+        - pause: {duration: 3m}
+        - setWeight: 100
+        - pause: {duration: 3m}
+      analysis:               # runs during the steps; a failure rolls back
+        templates:
+          - templateName: release-health
+        startingStep: 1
+        args:
+          - name: hash        # identifies the NEW version's pods
+            valueFrom:
+              podTemplateHashValue: Latest
+  template:
+    metadata:
+      labels:
+        app: release-guard
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: __IMAGE__
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: APP_ENV
+              value: production
+            - name: APP_VERSION
+              value: "__VERSION__"
+            - name: FAIL_RATE      # raise (e.g. "0.5") to demo a rollback
+              value: "0"
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            initialDelaySeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 250m, memory: 192Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+---
+# Tells Prometheus to read /metrics from each production pod
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: release-guard
+  namespace: production
+  labels:
+    release: mon              # Prometheus only picks up this label
+spec:
+  selector:
+    matchLabels:
+      app: release-guard
+  podTargetLabels:
+    - rollouts-pod-template-hash
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: release-health
+  namespace: production
+spec:
+  args:
+    - name: hash
+  metrics:
+    - name: error-rate        # at most 2% of requests may fail
+      initialDelay: 60s
+      interval: 30s
+      failureLimit: 0
+      consecutiveErrorLimit: 2
+      successCondition: len(result) > 0 && result[0] <= 0.02   # no data = fail
+      provider:
+        prometheus:
+          address: http://mon-kube-prometheus-stack-prometheus.monitoring:9090
+          query: |
+            (sum(rate(http_requests_total{namespace="production",path="/",status=~"5..",rollouts_pod_template_hash="{{args.hash}}"}[2m])) or vector(0))
+            /
+            sum(rate(http_requests_total{namespace="production",path="/",rollouts_pod_template_hash="{{args.hash}}"}[2m]))
+    - name: p95-latency       # 95% of requests within 500 ms
+      initialDelay: 60s
+      interval: 30s
+      failureLimit: 0
+      consecutiveErrorLimit: 2
+      successCondition: len(result) > 0 && result[0] <= 0.5
+      provider:
+        prometheus:
+          address: http://mon-kube-prometheus-stack-prometheus.monitoring:9090
+          query: |
+            histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{namespace="production",path="/",rollouts_pod_template_hash="{{args.hash}}"}[2m])))
