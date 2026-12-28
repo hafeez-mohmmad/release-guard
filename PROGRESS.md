@@ -3,11 +3,16 @@
 ## Done
 - Phase 0: PC setup, Bedrock test, private repo, token, folders, first push
 - Phase 1: Terraform infrastructure applied in Tokyo (65 resources)
-- Phase 2, Steps 1-5: server checked; Git, Java 21, Jenkins, Docker, Compose, AWS CLI installed
-- Phase 2, Step 6: kubectl installed; both nodes Ready for ubuntu and jenkins
+- Phase 2: COMPLETE
+  - Git, Java 21, Jenkins, Docker, Compose, AWS CLI, kubectl installed
+  - Helm v4.3.3 and Argo Rollouts plugin v1.11.0 installed
+  - SonarQube kernel settings set; ubuntu and jenkins in docker group
+  - Argo Rollouts v1.11.0 on EKS (server-side apply)
+  - kube-prometheus-stack on EKS (release mon, namespace monitoring)
+  - Final check passed
 
 ## Current step
-- Phase 2, Step 7: install Helm and the Argo Rollouts plugin
+- Waiting to start Phase 3
 
 ## Key values (no secrets)
 - Deploy region: ap-northeast-1 (Tokyo)
@@ -21,3 +26,4 @@
 ## Open problems
 - Before the demo: update my_ip for the presentation network
 - Confirm the GitHub repo is Private
+- Add SonarQube ulimits (nofile 131072, nproc 8192) in docker-compose
