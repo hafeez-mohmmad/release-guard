@@ -1,0 +1,59 @@
+# Passwords come from the .env file in this folder (never committed)
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: guard
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      POSTGRES_DB: releases
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./initdb.sql:/docker-entrypoint-initdb.d/initdb.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "guard", "-d", "releases"]
+      interval: 5s
+      retries: 20
+
+  agent:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8500:8500"
+    environment:
+      DATABASE_URL: postgresql://guard:${DB_PASSWORD}@db:5432/releases
+      AGENT_USER: admin
+      AGENT_PASSWORD: ${AGENT_PASSWORD:?set AGENT_PASSWORD in .env}
+      BEDROCK_REGION: ap-northeast-1
+      BEDROCK_MODEL_ID: openai.gpt-oss-20b-1:0
+    depends_on:
+      db:
+        condition: service_healthy
+
+  sonarqube:
+    image: sonarqube:26.12.0.136340-community
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://db:5432/sonar
+      SONAR_JDBC_USERNAME: guard
+      SONAR_JDBC_PASSWORD: ${DB_PASSWORD}
+    ulimits:
+      nofile:
+        soft: 131072
+        hard: 131072
+      nproc: 8192
+    volumes:
+      - sonar_data:/opt/sonarqube/data
+      - sonar_logs:/opt/sonarqube/logs
+      - sonar_extensions:/opt/sonarqube/extensions
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db_data:
+  sonar_data:
+  sonar_logs:
+  sonar_extensions:
