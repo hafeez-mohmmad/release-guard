@@ -2,22 +2,21 @@
 
 ## Done
 - Phase 0: PC setup, Bedrock test, private repo, token, folders, first push
-- Phase 1: reviewed terraform/main.tf and added it to the project
-- Phase 1, Step 1: Terraform 1.17.3 installed in CloudShell
+- Phase 1: Terraform infrastructure applied in Tokyo (65 resources)
 
 ## Current step
-- Phase 1, Step 3: push main.tf to GitHub
+- Waiting to start Phase 2
 
 ## Key values (no secrets)
-- AWS region: ap-south-1
+- Deploy region: ap-northeast-1 (Tokyo)
+- State bucket: release-guard-tfstate-357813592528 (ap-south-1)
 - Repo URL: https://github.com/hafeez-mohmmad/release-guard.git
-- Local folder: C:\Users\hafee\release-guard
-- Token name: release-guard-token (value stored privately)
+- CloudShell folder: ~/release-guard
+- Kubernetes version: 1.37
+- tools_ip: 35.75.139.64
+- ecr_url: 357813592528.dkr.ecr.ap-northeast-1.amazonaws.com/release-guard
 - Bedrock model ID: openai.gpt-oss-20b-1:0
-- Terraform: 1.17.3, TF_DATA_DIR=/tmp/tfdata
-- State bucket: (pending confirmation)
-- tools_ip: (pending)
-- ecr_url: (pending)
 
 ## Open problems
-- S3 state bucket check output not yet confirmed (Step 2)
+- Before the demo: update my_ip for the presentation network
+- Confirm the GitHub repo is Private
