@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Secrets and keys
+.env
+*.env
+*.pem
+*.key
+
+# Terraform local files and state (state can contain secrets)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+
+# Editor, OS and logs
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
