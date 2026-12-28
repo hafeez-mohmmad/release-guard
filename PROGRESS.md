@@ -1,15 +1,11 @@
 # Release Guard: Progress
 
 ## Done
-- Phase 0, Step 1: Git 2.52.0 and VS Code 1.151.1 verified (Windows)
-- Phase 0, Step 2: gpt-oss-20b replied in the Bedrock playground
-- Phase 0, Step 3: private repo created
-- Phase 0, Step 4: GitHub token created and saved
-- Phase 0, Step 5: repo cloned to the PC
-- Phase 0, Step 6: folders and .gitignore created
+- Phase 0: VS Code and Git set up, Bedrock model tested, private repo and token
+  created, project folders and .gitignore added, first push completed
 
 ## Current step
-- Phase 0, Step 7: first push
+- Waiting to start Phase 1
 
 ## Key values (no secrets)
 - AWS region: ap-south-1
