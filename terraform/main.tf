@@ -10,7 +10,7 @@ terraform {
   }
 }
 
-variable "region" { default = "ap-south-1" }
+variable "region" { default = "ap-northeast-1" }
 variable "my_ip" { type = string }
 variable "k8s_version" { type = string }
 
