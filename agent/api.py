@@ -99,8 +99,11 @@ body{margin:0;min-height:100vh;font-family:system-ui,sans-serif;color:var(--text
  radial-gradient(700px 500px at 100% 15%,rgba(34,211,238,.20),transparent 70%),
  radial-gradient(800px 600px at 55% 110%,rgba(255,79,216,.22),transparent 70%),#07060f;background-attachment:fixed}
 .wrap{max-width:1200px;margin:auto;padding:28px 20px}
-h1{display:inline-block;margin:0;font-size:32px;background:linear-gradient(90deg,var(--pink),var(--violet),var(--cyan));
- -webkit-background-clip:text;background-clip:text;color:transparent}
+h1{margin:0;font-size:44px;font-weight:800;letter-spacing:5px;text-transform:uppercase;color:#fff;
+ text-shadow:0 0 6px #fff,0 0 14px var(--pink),0 0 30px var(--pink),0 0 55px var(--violet),0 0 80px var(--cyan);
+ animation:glow 3s ease-in-out infinite alternate}
+@keyframes glow{from{filter:brightness(.85)}to{filter:brightness(1.2)}}
+@media (prefers-reduced-motion:reduce){h1{animation:none}}
 h2{margin:0 0 12px;font-size:16px;font-weight:600}
 .muted{color:var(--muted);font-size:13px}
 .glass{background:linear-gradient(145deg,rgba(255,255,255,.07),rgba(255,255,255,.02));border:1px solid var(--line);
@@ -122,6 +125,15 @@ tr:hover td{background:rgba(139,92,246,.08)}
 .badge{display:inline-block;padding:4px 12px;border-radius:99px;font-weight:600;color:var(--c);
  border:1px solid var(--c);box-shadow:0 0 14px -3px var(--c)}
 .deploy{--c:#34f5a4}.approval{--c:#ffc247}.block{--c:#ff4d6d}
+.chart{position:relative}
+.point{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;cursor:pointer}
+.point:hover,.point:focus{box-shadow:0 0 0 2px var(--c),0 0 18px var(--c);z-index:2}
+.tip{display:none;position:absolute;bottom:34px;left:50%;transform:translateX(-50%);white-space:nowrap;
+ padding:10px 14px;border-radius:12px;background:#141027;border:1px solid var(--c);box-shadow:0 0 20px -4px var(--c);
+ font-size:13px;line-height:1.6}
+.point:hover .tip,.point:focus .tip{display:block}
+.tip.left{left:0;transform:none}.tip.right{left:auto;right:0;transform:none}
+.tip.below{bottom:auto;top:34px}
 .path{margin-top:8px;color:var(--muted)}.path ol{margin:4px 0;padding-left:20px}
 @media (max-width:760px){.top{grid-template-columns:1fr}}
 """
@@ -143,10 +155,20 @@ def chart(releases):
         f"<text x='0' y='{204 - v * 1.8:.0f}' fill='#9d98bd' font-size='12'>{v}</text>"
         for v, color in ((30, "#34f5a4"), (70, "#ff4d6d")))
     dots = "".join(
-        f"<circle class='{r['decision']}' cx='{x:.0f}' cy='{y:.0f}' r='5' fill='var(--c)'>"
-        f"<title>{escape(r['version'])}: {r['score']}</title></circle>"
+        f"<circle class='{r['decision']}' cx='{x:.0f}' cy='{y:.0f}' r='5' fill='var(--c)'/>"
         for (x, y), r in zip(xy, points))
-    return f"""<svg viewBox="0 0 1050 215" role="img" aria-label="Risk score trend">
+    # An invisible hover area over each dot, holding its details box
+    hovers = ""
+    for (x, y), r in zip(xy, points):
+        # keep the box inside the chart near the edges and the top
+        side = "left" if x < 200 else "right" if x > 850 else ""
+        side += " below" if y < 90 else ""
+        hovers += (f"<div class='point {r['decision']}' tabindex='0' "
+                   f"style='left:{x / 10.5:.2f}%;top:{y / 2.15:.2f}%'>"
+                   f"<div class='tip {side}'><b>{escape(r['version'])}</b><br>Score: {r['score']}<br>"
+                   f"Decision: {r['decision']}<br>Status: {r['status']}<br>"
+                   f"Outcome: {r['outcome'] or '-'}</div></div>")
+    return f"""<div class="chart"><svg viewBox="0 0 1050 215" role="img" aria-label="Risk score trend">
 <defs>
  <linearGradient id="stroke" x1="0" x2="1050" y1="0" y2="0" gradientUnits="userSpaceOnUse">
   <stop offset="0" stop-color="#ff4fd8"/><stop offset=".5" stop-color="#8b5cf6"/><stop offset="1" stop-color="#22d3ee"/>
@@ -159,7 +181,7 @@ def chart(releases):
 <polygon points="{xy[0][0]:.0f},200 {line} {xy[-1][0]:.0f},200" fill="url(#fill)"/>
 <polyline points="{line}" fill="none" stroke="url(#stroke)" stroke-width="3" stroke-linejoin="round"
  style="filter:drop-shadow(0 0 6px #8b5cf6)"/>
-{dots}</svg>"""
+{dots}</svg>{hovers}</div>"""
 
 
 def latest_card(releases):
