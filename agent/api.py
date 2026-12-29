@@ -86,23 +86,54 @@ def releases():
     return db.latest()
 
 
+STYLE = """
+:root{--bg:#f4f6fb;--card:#fff;--text:#1b2333;--muted:#667085;--line:#e4e7ec}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1420;--card:#19202f;--text:#e8ecf4;--muted:#98a2b3;--line:#2b3447}}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--text)}
+header{padding:28px 32px;color:#fff;background:linear-gradient(120deg,#4338ca,#0e7490)}
+header h1{margin:0}header p{margin:6px 0 0;opacity:.85}
+main{padding:24px 32px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px}
+.card,.table{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.card{padding:16px;color:var(--muted)}.card b{display:block;font-size:30px;color:var(--text)}
+.table{margin-top:24px;overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line);font-size:14px}
+th{color:var(--muted)}
+.badge{padding:3px 10px;border-radius:99px;color:#fff;font-weight:600}
+.deploy{background:#15803d}.approval{background:#a16207}.block{background:#b91c1c}
+.bar{width:90px;height:6px;border-radius:9px;background:var(--line);margin-top:4px}
+.bar div{height:6px;border-radius:9px}
+"""
+
+
 @app.get("/", response_class=HTMLResponse, dependencies=protected)
 def dashboard():
-    colors = {"deploy": "#1a7f37", "approval": "#9a6700", "block": "#cf222e"}
+    releases = db.latest()
     rows = ""
-    for r in db.latest():
+    for r in releases:
         d = r["details"]
         why = "; ".join(d["reasons"] + [f"LLM +{d['llm_points'] or 0}: {d['llm_reason']}"])
         # escape() stops text from a release running as HTML
-        rows += (f"<tr><td>{r['id']}</td><td>{r['created_at']:%d %b %H:%M} UTC</td>"
-                 f"<td>{escape(r['version'])}</td><td>{r['score']}</td>"
-                 f"<td style='color:{colors[r['decision']]}'><b>{r['decision']}</b></td>"
+        rows += (f"<tr><td>#{r['id']}</td><td>{r['created_at']:%d %b %H:%M} UTC</td>"
+                 f"<td><b>{escape(r['version'])}</b></td>"
+                 f"<td>{r['score']}<div class='bar'><div class='{r['decision']}' "
+                 f"style='width:{r['score']}%'></div></div></td>"
+                 f"<td><span class='badge {r['decision']}'>{r['decision']}</span></td>"
                  f"<td>{r['status']}</td><td>{r['outcome'] or '-'}</td>"
                  f"<td>{escape(why)}</td></tr>")
-    return f"""<!doctype html><meta charset="utf-8"><title>Release Guard</title>
-<style>body{{font-family:sans-serif;margin:2rem}}table{{border-collapse:collapse;width:100%}}
-td,th{{border:1px solid #ccc;padding:6px 10px;text-align:left}}</style>
-<h1>Release Guard</h1>
+
+    # Summary cards, counted from the releases shown (latest 50)
+    totals = [("Releases", len(releases))]
+    totals += [(label, sum(r["decision"] == key for r in releases)) for label, key in
+               (("Deploy", "deploy"), ("Needed approval", "approval"), ("Blocked", "block"))]
+    cards = "".join(f"<div class='card'>{label}<b>{n}</b></div>" for label, n in totals)
+
+    return f"""<!doctype html><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="30"><title>Release Guard</title><style>{STYLE}</style>
+<header><h1>Release Guard</h1><p>Risk decisions for every release</p></header>
+<main><div class="cards">{cards}</div><div class="table">
 <table><tr><th>ID</th><th>Time</th><th>Version</th><th>Score</th><th>Decision</th>
 <th>Status</th><th>Outcome</th><th>Why</th></tr>
-{rows or '<tr><td colspan="8">No releases yet</td></tr>'}</table>"""
+{rows or '<tr><td colspan="8">No releases yet</td></tr>'}</table></div></main>"""
