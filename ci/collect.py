@@ -56,6 +56,39 @@ def count_findings(report_files):
     }
 
 
+def finding_details(report_files, limit=10):
+    """The worst findings with file and line. Secret values are never copied."""
+    found = []
+    for name in report_files:
+        with open(name) as f:
+            report = json.load(f)
+        for result in report.get("Results") or []:
+            file = result.get("Target", "")
+            for s in result.get("Secrets") or []:
+                found.append(dict(kind="secret", severity=s.get("Severity", "HIGH"), file=file,
+                                  line=s.get("StartLine", 0), title=s.get("Title", "Secret"),
+                                  fix="Remove it from the code and replace the key.", code=""))
+            for v in result.get("Vulnerabilities") or []:
+                new = v.get("FixedVersion")
+                found.append(dict(
+                    kind="vulnerability", severity=v["Severity"], file=file, line=0,
+                    title=f"{v.get('PkgName')} {v.get('InstalledVersion')}: {v['VulnerabilityID']}",
+                    fix=f"Upgrade to {new}" if new else "No fixed version listed.", code=""))
+            for m in result.get("Misconfigurations") or []:
+                if m.get("Status") == "FAIL":
+                    cause = m.get("CauseMetadata", {})
+                    lines = (cause.get("Code") or {}).get("Lines") or []
+                    found.append(dict(
+                        kind="misconfiguration", severity=m["Severity"], file=file,
+                        line=cause.get("StartLine", 0), title=m.get("Title", m["ID"])[:300],
+                        fix=m.get("Resolution", "")[:500],
+                        code="\n".join(x.get("Content", "") for x in lines)[:800]))
+    order = ["CRITICAL", "HIGH", "MEDIUM"]
+    found = [f for f in found if f["kind"] == "secret" or f["severity"] in order]
+    found.sort(key=lambda f: order.index(f["severity"]) if f["severity"] in order else 0)
+    return found[:limit]
+
+
 def git_changes(base):
     """Lines changed and file names between the base commit and HEAD."""
     out = subprocess.run(["git", "diff", "--numstat", "--no-renames", "-z", base, "HEAD"],
@@ -89,6 +122,7 @@ def main():
         "quality_gate_passed": gate_passed(args.gate),
         "lines_changed": lines,
         "changed_files": files,
+        "findings": finding_details(args.trivy),
     }
     with open(args.out, "w") as f:
         json.dump(evidence, f, indent=2)

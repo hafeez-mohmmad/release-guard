@@ -12,12 +12,14 @@ from pydantic import BaseModel, Field
 
 import agent
 import db
+from fixes import Finding, fixes_html, suggest
 from path import path_to_deploy
 from scoring import Release
 
 
 class AssessRequest(Release):
     version: str = Field(min_length=1, max_length=100)
+    findings: list[Finding] = Field(default=[], max_length=10)
 
 
 class Approval(BaseModel):
@@ -64,6 +66,8 @@ def assess(request: AssessRequest):
                ("base_score", "reasons", "llm_points", "llm_reason")}
     if result["score"] > 30:  # say how to get to an automatic deploy
         details["path"] = path_to_deploy(request, failures, result["llm_points"] or 0)
+    if request.findings:
+        details["fixes"] = suggest([f.model_dump() for f in request.findings])
     return db.add(request.version, result["score"], result["decision"],
                   status[result["decision"]], details)
 
@@ -245,6 +249,7 @@ def details_popup(r):
         steps = "".join(f"<li>{escape(step)}</li>" for step in path["steps"])
         advice = (f"<h3>Path to deploy</h3><ol>{steps}</ol>"
                   f"<p class='muted'>Predicted score: {path['score']}{extra}</p>")
+    advice += fixes_html(d)
     # escape() stops text from a release running as HTML
     return (f"<div class='modal' id='rel-{r['id']}'><a class='shade' href='#_'></a>"
             f"<div class='sheet {r['decision']}'><a class='close' href='#_'>&times;</a>"

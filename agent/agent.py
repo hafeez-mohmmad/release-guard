@@ -31,16 +31,16 @@ class State(TypedDict, total=False):
     decision: str
 
 
-def ask_llm(text: str) -> str:
+def ask_llm(text: str, system: str = PROMPT, max_tokens: int = 1000) -> str:
     """Send one question to Bedrock and return the answer text."""
     client = boto3.client("bedrock-runtime", region_name=REGION,
                           config=Config(connect_timeout=5, read_timeout=30,
                                         retries={"max_attempts": 2}))
     reply = client.converse(
         modelId=MODEL_ID,
-        system=[{"text": PROMPT}],
+        system=[{"text": system}],
         messages=[{"role": "user", "content": [{"text": text}]}],
-        inferenceConfig={"maxTokens": 1000, "temperature": 0},
+        inferenceConfig={"maxTokens": max_tokens, "temperature": 0},
     )
     # gpt-oss also returns its reasoning; keep only the text blocks
     return "".join(b.get("text", "") for b in reply["output"]["message"]["content"])
@@ -52,7 +52,7 @@ def rules_node(state: State):
 
 
 def llm_node(state: State):
-    data = {"release": state["release"].model_dump(), "base_score": state["base_score"]}
+    data = {"release": state["release"].model_dump(exclude={"findings"}), "base_score": state["base_score"]}
     try:
         answer = ask_llm(json.dumps(data))
         parsed = json.loads(re.search(r"\{.*\}", answer, re.DOTALL).group())
