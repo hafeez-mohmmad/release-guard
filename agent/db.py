@@ -53,11 +53,12 @@ def approve(release_id, status, approver):
     return rows[0] if rows else None
 
 
-def set_outcome(release_id, outcome):
+def set_outcome(release_id, outcome, reason=""):
     """Only an approved release without an outcome. Returns None otherwise."""
-    rows = query("""UPDATE releases SET outcome = %s
+    extra = Jsonb({"rollback": reason} if reason else {})
+    rows = query("""UPDATE releases SET outcome = %s, details = details || %s
                     WHERE id = %s AND status = 'approved' AND outcome IS NULL
-                    RETURNING *""", (outcome, release_id))
+                    RETURNING *""", (outcome, extra, release_id))
     return rows[0] if rows else None
 
 

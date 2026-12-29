@@ -16,10 +16,10 @@ def agentPost(String path, String bodyFile) {
     return reply
 }
 
-// Tell the agent how an approved release ended
+// Tell the agent how an approved release ended, and why if it failed
 def reportOutcome(String result) {
     if (env.REPORT_OUTCOME == 'true') {
-        writeJSON file: 'reports/outcome.json', json: [outcome: result]
+        sh "python3 ci/explain.py ${result}"
         agentPost("/releases/${env.RELEASE_ID}/outcome", 'reports/outcome.json')
     }
 }
@@ -149,6 +149,7 @@ pipeline {
 
         stage('Staging and smoke test') {
             steps {
+                script { env.CURRENT_STAGE = 'staging' }
                 sh '''
                     sed "s|__IMAGE__|$IMAGE|g; s|__VERSION__|$VERSION|g" k8s/staging.yaml > reports/staging.yaml
                     kubectl apply -f reports/staging.yaml
@@ -190,6 +191,10 @@ print('Smoke test passed')
 
         stage('Production canary') {
             steps {
+                script {
+                    env.CURRENT_STAGE = 'production canary'
+                    env.CANARY_START = sh(returnStdout: true, script: 'date -u +%Y-%m-%dT%H:%M:%SZ').trim()
+                }
                 sh '''
                     sed "s|__IMAGE__|$IMAGE|g; s|__VERSION__|$VERSION|g" k8s/production.yaml > reports/production.yaml
                     kubectl apply -f reports/production.yaml

@@ -29,6 +29,7 @@ class Approval(BaseModel):
 
 class Outcome(BaseModel):
     outcome: Literal["success", "failed"]
+    reason: str = Field("", max_length=600)
 
 
 def login(given: HTTPBasicCredentials = Depends(HTTPBasic())):
@@ -83,7 +84,7 @@ def approval(release_id: int, body: Approval):
 
 @app.post("/releases/{release_id}/outcome", dependencies=protected)
 def outcome(release_id: int, body: Outcome):
-    row = db.set_outcome(release_id, body.outcome)
+    row = db.set_outcome(release_id, body.outcome, body.reason)
     if not row:
         raise HTTPException(409, "Release was not approved or already has an outcome")
     return row
@@ -250,6 +251,8 @@ def details_popup(r):
         advice = (f"<h3>Path to deploy</h3><ol>{steps}</ol>"
                   f"<p class='muted'>Predicted score: {path['score']}{extra}</p>")
     advice += fixes_html(d)
+    if d.get("rollback"):
+        advice += f"<h3>Why it failed</h3><p class='note'>{escape(d['rollback'])}</p>"
     # escape() stops text from a release running as HTML
     return (f"<div class='modal' id='rel-{r['id']}'><a class='shade' href='#_'></a>"
             f"<div class='sheet {r['decision']}'><a class='close' href='#_'>&times;</a>"
