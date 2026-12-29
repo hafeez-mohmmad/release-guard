@@ -37,3 +37,27 @@ def test_dashboard_escapes_text(monkeypatch):
     monkeypatch.setattr(api.db, "latest", lambda: [row])
     page = client.get("/", auth=("admin", "test-only")).text
     assert "<script>" not in page and "&lt;script&gt;" in page
+
+
+def test_assess_saves_and_shows_path(monkeypatch):
+    from datetime import datetime
+
+    from test_scoring import release
+
+    saved = {}
+
+    def add(version, score, decision, status, details):
+        saved.update(id=1, created_at=datetime(2026, 1, 1), version=version, score=score,
+                     decision=decision, status=status, outcome=None, details=details)
+        return {"id": 1}
+
+    monkeypatch.setenv("AGENT_PASSWORD", "test-only")
+    monkeypatch.setattr(api.db, "recent_failures", lambda: 0)
+    monkeypatch.setattr(api.db, "add", add)
+    monkeypatch.setattr(api.db, "latest", lambda: [saved])
+    monkeypatch.setattr(api.agent, "ask_llm", lambda _: '{"points": 0, "reason": "ok"}')
+
+    body = {**release(high=5, coverage=50).model_dump(), "version": "1"}
+    client.post("/assess", json=body, auth=("admin", "test-only"))
+    assert saved["details"]["path"]["reachable"]
+    assert "Path to deploy" in client.get("/", auth=("admin", "test-only")).text

@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 import agent
 import db
+from path import path_to_deploy
 from scoring import Release
 
 
@@ -56,10 +57,13 @@ def health():
 
 @app.post("/assess", dependencies=protected)
 def assess(request: AssessRequest):
-    result = agent.assess(request, db.recent_failures())
+    failures = db.recent_failures()
+    result = agent.assess(request, failures)
     status = {"deploy": "approved", "approval": "pending", "block": "blocked"}
     details = {key: result[key] for key in
                ("base_score", "reasons", "llm_points", "llm_reason")}
+    if result["score"] > 30:  # say how to get to an automatic deploy
+        details["path"] = path_to_deploy(request, failures, result["llm_points"] or 0)
     return db.add(request.version, result["score"], result["decision"],
                   status[result["decision"]], details)
 
@@ -104,6 +108,7 @@ th{color:var(--muted)}
 .deploy{background:#15803d}.approval{background:#a16207}.block{background:#b91c1c}
 .bar{width:90px;height:6px;border-radius:9px;background:var(--line);margin-top:4px}
 .bar div{height:6px;border-radius:9px}
+.path{margin-top:8px}.path ol{margin:4px 0;padding-left:20px}
 """
 
 
@@ -115,13 +120,20 @@ def dashboard():
         d = r["details"]
         why = "; ".join(d["reasons"] + [f"LLM +{d['llm_points'] or 0}: {d['llm_reason']}"])
         # escape() stops text from a release running as HTML
+        advice = ""
+        path = d.get("path")  # older releases have none
+        if path:
+            note = "" if path["reachable"] else " (above 30, so no automatic deploy)"
+            steps = "".join(f"<li>{escape(step)}</li>" for step in path["steps"])
+            advice = (f"<div class='path'><b>Path to deploy</b><ol>{steps}</ol>"
+                      f"Predicted score: {path['score']}{note}</div>")
         rows += (f"<tr><td>#{r['id']}</td><td>{r['created_at']:%d %b %H:%M} UTC</td>"
                  f"<td><b>{escape(r['version'])}</b></td>"
                  f"<td>{r['score']}<div class='bar'><div class='{r['decision']}' "
                  f"style='width:{r['score']}%'></div></div></td>"
                  f"<td><span class='badge {r['decision']}'>{r['decision']}</span></td>"
                  f"<td>{r['status']}</td><td>{r['outcome'] or '-'}</td>"
-                 f"<td>{escape(why)}</td></tr>")
+                 f"<td>{escape(why)}{advice}</td></tr>")
 
     # Summary cards, counted from the releases shown (latest 50)
     totals = [("Releases", len(releases))]
