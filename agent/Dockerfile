@@ -7,7 +7,7 @@ RUN python -m venv /venv && /venv/bin/pip install --no-cache-dir -r requirements
 FROM python:3.13-slim
 WORKDIR /app
 COPY --from=build /venv /venv
-COPY api.py agent.py db.py path.py scoring.py ./
+COPY api.py agent.py db.py fixes.py path.py scoring.py ./
 RUN useradd --uid 10001 --no-create-home appuser
 USER 10001
 EXPOSE 8500
