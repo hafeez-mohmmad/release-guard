@@ -36,3 +36,7 @@ def test_fail_rate_ignored_outside_production(monkeypatch):
     monkeypatch.setattr(main, "APP_ENV", "development")
     monkeypatch.setattr(main, "FAIL_RATE", 1.0)
     assert client.get("/").status_code == 200
+
+
+def test_demo_failure():
+ assert False
