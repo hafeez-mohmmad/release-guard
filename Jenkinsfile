@@ -16,6 +16,20 @@ def agentPost(String path, String bodyFile) {
     return reply
 }
 
+// Read from the risk agent
+def agentGet(String path) {
+    def reply
+    withCredentials([usernamePassword(credentialsId: 'agent-token',
+                     usernameVariable: 'AUTH_USER', passwordVariable: 'AUTH_PASS')]) {
+        withEnv(["API=http://localhost:8500${path}"]) {
+            reply = sh(returnStdout: true, script: '''
+                curl -fsS --max-time 30 -u "$AUTH_USER:$AUTH_PASS" "$API"
+            ''').trim()
+        }
+    }
+    return reply
+}
+
 // Tell the agent how an approved release ended, and why if it failed
 def reportOutcome(String result) {
     if (env.REPORT_OUTCOME == 'true') {
@@ -170,20 +184,24 @@ print('Smoke test passed')
             when { environment name: 'DECISION', value: 'approval' }
             steps {
                 script {
-                    def approver
+                    def status = 'pending'
+                    echo "Risk score ${env.SCORE}. Approve or reject release ${env.RELEASE_ID} on the dashboard."
                     try {
                         timeout(time: 30, unit: 'MINUTES') {
-                            approver = input(message: "Risk score ${env.SCORE}. Deploy to production?",
-                                             ok: 'Approve', submitterParameter: 'APPROVER')
+                            waitUntil(initialRecurrencePeriod: 5000) {
+                                status = readJSON(text: agentGet("/releases/${env.RELEASE_ID}")).status.toString()
+                                return status != 'pending'
+                            }
                         }
                     } catch (err) {
-                        // Abort or timeout counts as a rejection
+                        // Abort, timeout or an unreachable agent counts as a rejection
                         writeJSON file: 'reports/approval.json', json: [approved: false, approver: 'rejected or timed out']
                         agentPost("/releases/${env.RELEASE_ID}/approval", 'reports/approval.json')
                         throw err
                     }
-                    writeJSON file: 'reports/approval.json', json: [approved: true, approver: approver ?: 'unknown']
-                    agentPost("/releases/${env.RELEASE_ID}/approval", 'reports/approval.json')
+                    if (status != 'approved') {
+                        error 'Release rejected on the dashboard'
+                    }
                     env.REPORT_OUTCOME = 'true'
                 }
             }
