@@ -1,12 +1,15 @@
 """Risk agent API and dashboard."""
+import hashlib
+import hmac
 import os
 import secrets
 from contextlib import asynccontextmanager
 from html import escape
 from typing import Literal
+from urllib.parse import parse_qs
 
-from fastapi import Depends, FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field
 
@@ -95,6 +98,46 @@ def releases():
     return db.latest()
 
 
+@app.get("/releases/{release_id}", dependencies=protected)
+def release(release_id: int):
+    """One release. Jenkins reads this while it waits for a decision."""
+    rows = db.query("SELECT * FROM releases WHERE id = %s", (release_id,))
+    if not rows:
+        raise HTTPException(404, "No such release")
+    return rows[0]
+
+
+def form_token(release_id):
+    """Secret value in each button form, so other websites cannot fake a click."""
+    key = os.getenv("AGENT_PASSWORD", "").encode()
+    return hmac.new(key, f"decide:{release_id}".encode(), hashlib.sha256).hexdigest()
+
+
+@app.post("/decide/{release_id}", dependencies=protected)
+async def decide(release_id: int, request: Request):
+    """Handle the Approve and Reject buttons."""
+    form = parse_qs((await request.body()).decode())
+    token = form.get("token", [""])[0]
+    choice = form.get("choice", [""])[0]
+    if not secrets.compare_digest(token.encode(), form_token(release_id).encode()):
+        raise HTTPException(403, "Reload the dashboard and try again")
+    if choice not in ("approved", "rejected"):
+        raise HTTPException(422, "Unknown choice")
+    if not db.approve(release_id, choice, "dashboard"):
+        raise HTTPException(409, "Release is not waiting for approval")
+    return RedirectResponse("/", status_code=303)
+
+
+def buttons(r):
+    """Approve and Reject buttons, only for a release waiting for a decision."""
+    if r["status"] != "pending":
+        return ""
+    return (f"<form class='decide' method='post' action='/decide/{r['id']}'>"
+            f"<input type='hidden' name='token' value='{form_token(r['id'])}'>"
+            "<button class='deploy' name='choice' value='approved'>Approve</button> "
+            "<button class='block' name='choice' value='rejected'>Reject</button></form>")
+
+
 # ---------- Dashboard: dark "neon glass" style, plain HTML, CSS and SVG ----------
 STYLE = """
 :root{--text:#f4f2ff;--muted:#9d98bd;--line:rgba(255,255,255,.09);--pink:#ff4fd8;--violet:#8b5cf6;--cyan:#22d3ee}
@@ -156,6 +199,9 @@ td{vertical-align:middle;padding:16px 10px}
 .big{display:flex;align-items:center;gap:14px;margin-top:10px}.big strong{font-size:48px;color:var(--c)}
 .note{margin:0;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.05);font-size:14px;line-height:1.6}
 .sheet ol{margin:0;padding-left:20px;font-size:14px;line-height:1.8}
+.decide{position:relative;z-index:2;margin-top:8px;white-space:nowrap}
+.decide button{cursor:pointer;padding:6px 14px;border-radius:99px;font-weight:600;
+ color:var(--c);background:transparent;border:1px solid var(--c)}
 @media (max-width:760px){.top{grid-template-columns:1fr}}
 """
 
@@ -259,7 +305,7 @@ def details_popup(r):
             f"<div class='muted'>#{r['id']} &middot; {r['created_at']:%d %b %H:%M} UTC</div>"
             f"<h2>{escape(r['version'])}</h2>"
             f"<div class='big'><strong>{r['score']}</strong><span class='badge'>{r['decision']}</span>"
-            f"{result_pill(r)}</div>"
+            f"{result_pill(r)}</div>{buttons(r)}"
             f"<h3>What added to the score</h3>{bars}"
             f"<h3>AI review</h3><p class='note'>{escape(note)}</p>{advice}</div></div>")
 
@@ -284,7 +330,7 @@ def dashboard():
         f"<div class='muted'>{r['created_at']:%d %b %H:%M} UTC</div></td>"
         f"<td class='{r['decision']}'>{r['score']}<div class='mini'><div style='width:{r['score']}%'></div></div></td>"
         f"<td><span class='badge {r['decision']}'>{r['decision']}</span></td>"
-        f"<td>{result_pill(r)}</td><td>{short_why(r['details'])}</td>"
+        f"<td>{result_pill(r)}{buttons(r)}</td><td>{short_why(r['details'])}</td>"
         f"<td class='muted'>View &rsaquo;</td></tr>"
         for r in releases)
     popups = "".join(details_popup(r) for r in releases)
