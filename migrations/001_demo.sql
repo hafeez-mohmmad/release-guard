@@ -1,1 +1,1 @@
--- Demo migration, not executed
+-- Demo migration, not execute
